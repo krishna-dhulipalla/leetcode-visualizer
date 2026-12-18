@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { cancelPendingRun, runTraceInBrowser, stopRunner } from "./pyodideRunner.js";
 import { problems, custom } from "./problems.js";
+import ShareDialog from "./ShareDialog.jsx";
+import { parseShare } from "./share.js";
+import { problemPath } from "./problemPaths.js";
 import { Guide, Library } from "./Lessons.jsx";
 import { MAX_CASES, read, save, loadDraft, verdict, annotateFrames, filterFrames, closestStep } from "./practice.js";
 
@@ -1508,14 +1511,16 @@ function Result({ trace, current, compareArg, runIndex, total, results }) {
 
 const EMPTY_FRAMES = [];
 
-function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleReviewed }) {
-  const [draft, setDraft] = useState(() => loadDraft(problem));
+function Workspace({ problem, shared, theme, toggleTheme, library, reviewed, toggleReviewed }) {
+  const [draft, setDraft] = useState(() => shared?.draft ?? loadDraft(problem));
+  const [sharing, setSharing] = useState(false);
+  const pendingEvent = useRef(shared?.event || 0);
   const [saved, setSaved] = useState(true);
   const [results, setResults] = useState([]);
   const [runIndex, setRunIndex] = useState(null);
   const [tab, setTab] = useState("Guide");
-  const [traceMode, setMode] = useState("updates");
-  const [visualType, setVisualType] = useState(problem.visualType);
+  const [traceMode, setMode] = useState(Object.hasOwn(TRACE_MODES, shared?.mode) ? shared.mode : "updates");
+  const [visualType, setVisualType] = useState(Object.hasOwn(VISUALIZATION_TYPES, shared?.view) ? shared.view : problem.visualType);
   const [visualRoles, setVisualRoles] = useState({});
   const [breaks, setBreaks] = useState([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1531,8 +1536,15 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
   const frame = visible[playback.step];
 
   useEffect(() => {
-    setSaved(save(problem.id, draft));
-  }, [problem, draft]);
+    if (!shared) setSaved(save(problem.id, draft));
+  }, [problem, draft, shared]);
+
+  useEffect(() => {
+    // Defer until mount settles so Strict Mode cannot start the worker twice.
+    if (!shared || shared.snippet || !shared.event) return;
+    const timer = setTimeout(() => run(), 0);
+    return () => clearTimeout(timer);
+  }, [shared]);
   useEffect(() => () => {
     generation.current++;
     cancelPendingRun();
@@ -1547,6 +1559,7 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
     setRunIndex(null);
   }
   function resetTrace() {
+    pendingEvent.current = 0;
     if (running) stop();
     setResults([]);
     playback.seekRaw(0);
@@ -1602,6 +1615,7 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
   }
   async function run(all = false) {
     if (running) return;
+    if (shared?.snippet && !window.confirm("Only run shared Python you have reviewed and trust. Run it in this browser?")) return;
     const id = ++generation.current;
     const indices = all ? cases.map((_, i) => i) : [active];
     const next = cases.map((_, i) => indices.includes(i) ? null : results[i]);
@@ -1623,7 +1637,15 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
     setRunIndex(null);
     const failed = indices.find(i => !next[i].ok || next[i].matches === false);
     patch({ active: failed ?? active });
-    playback.seekRaw(0);
+    const target = pendingEvent.current - 1;
+    pendingEvent.current = 0;
+    if (target >= 0 && next[active]?.frames?.[target] && (failed ?? active) === active) {
+      const snapshots = annotateFrames(next[active].frames);
+      if (!filterFrames(snapshots, traceMode, breaks).some(f => f.rawIndex === target)) setMode("raw");
+      playback.seekRaw(target);
+    } else {
+      playback.seekRaw(0);
+    }
   }
 
   useEffect(() => {
@@ -1647,12 +1669,18 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
 
   return <main className="app-shell">
     <header className="topbar">
-      <div className="brand"><span className="brand-mark">C</span><strong>LeetCode Visualizer</strong></div>
+      <a href="./" className="brand"><span className="brand-mark">C</span><strong>LeetCode Visualizer</strong></a>
       <button className="problem-switch" title="Browse 20 problems or paste your own solution" onClick={library} aria-label="Open problem library">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 4h7v7H3zm11 0h7v7h-7zM3 15h7v6H3zm11 0h7v6h-7z"/></svg>
         <span>{problem.title}</span><b>⌄</b>
       </button>
       <div className="actions">
+        <button className="secondary-button share-trigger" disabled={running}
+          onClick={() => { playback.setIsPlaying(false); setSharing(true); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 14 15 10M10 8l2-2a4 4 0 0 1 6 6l-2 2m-2 2-2 2a4 4 0 0 1-6-6l2-2"/>
+          </svg>Share
+        </button>
         {running ? <button className="secondary-button stop" onClick={stop}>■ Stop run</button> :
           <><button className="secondary-button" onClick={() => run()} title="Ctrl / ⌘ + Enter"><RunIcon />Run case</button>
             <button className="primary-button" onClick={() => run(true)} title="Ctrl / ⌘ + Shift + Enter">Run all ({cases.length})</button></>}
@@ -1663,6 +1691,8 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
         <GitHubIcon /><span>Star</span>
       </a>
     </header>
+    {sharing && <ShareDialog problem={problem} draft={draft} mode={traceMode} view={visualType}
+      event={frame ? frame.rawIndex + 1 : 0} close={() => setSharing(false)} />}
     <div className="workspace">
       <div className="left-column">
         <CodeEditor code={code} setCode={setCode} currentLine={tab === "Trace" ? frame?.displayLine : null}
@@ -1674,7 +1704,7 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
                   {key === "example" ? "Example" : "Practice"}
                 </button>)) : <span>solution.py</span>}
             </div>
-            <span className="muted">{saved ? "Python · Saved locally" : "Storage unavailable"}</span>
+            <span className="muted">{shared ? "Temporary copy" : saved ? "Python · Saved locally" : "Storage unavailable"}</span>
             <button className="subtle restore" onClick={restore} title="Restore code and test cases"><ResetIcon />Restore</button>
           </div>
         </CodeEditor>
@@ -1702,8 +1732,12 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
           <span>{frames.length ? frames.length + " events" : ""}</span>
           {!running && results.some(Boolean) && <button className="subtle clear" onClick={resetTrace}>Clear traces</button>}
         </div>
+        {shared && <div className="shared-banner">
+          <span>{shared.snippet ? "Shared code · Review before running." : "Shared example"} Changes here are temporary.</span>
+          <a href={problem.id === "custom" ? "./#scratchpad" : problemPath(problem)}>Open my draft</a>
+        </div>}
         <Result trace={trace} current={cases[active]} compareArg={compareArg} runIndex={runIndex} total={cases.length} results={results} />
-        {tab === "Guide" ? <Guide problem={problem} notes={draft.notes} setNotes={notes => patch({notes})}
+        {tab === "Guide" ? <Guide problem={problem} shared={shared} notes={draft.notes} setNotes={notes => patch({notes})}
           reviewed={reviewed} toggleReviewed={toggleReviewed} mode={mode} switchMode={switchMode} /> :
           tab === "Console" ? <pre className="console">{trace?.stdout || "Use print() to inspect values here."}</pre> :
           tab === "Events" ? <Log frames={frames} selected={frame?.rawIndex} jump={jump} /> :
@@ -1726,8 +1760,23 @@ function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleRevie
 
 const catalog = [custom, ...problems];
 
-export default function App() {
-  const [current, setCurrent] = useState(() => catalog.find(p => p.id === read("current", "two-sum-ii")) || problems[1]);
+export default function App({ pageId }) {
+  const [hash, setHash] = useState(() => location.hash);
+  const current = useMemo(() => {
+    const scratch = !pageId && (hash === "#scratchpad" || hash.startsWith("#snippet="));
+    if (scratch) return custom;
+    const id = pageId || read("current", "two-sum-ii");
+    return catalog.find(p => p.id === id) ?? problems[1];
+  }, [pageId, hash]);
+  const shared = useMemo(() => parseShare(current, hash), [current, hash]);
+  useEffect(() => {
+    const update = () => setHash(location.hash);
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  useEffect(() => {
+    if (!shared) save("current", current.id);
+  }, [current, shared]);
   const [library, setLibrary] = useState(false);
   const [completed, setCompleted] = useState(() => {
     const ids = read("reviewed", []);
@@ -1743,17 +1792,12 @@ export default function App() {
   }, [theme]);
   const reviewed = completed.includes(current.id);
   return <>
-    <Workspace key={current.id} problem={current} theme={theme} toggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+    <Workspace key={current.id + hash} problem={current} shared={shared} theme={theme} toggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
       library={() => setLibrary(true)} reviewed={reviewed} toggleReviewed={() => {
         const next = reviewed ? completed.filter(id => id !== current.id) : [...completed, current.id];
         setCompleted(next);
         save("reviewed", next);
       }} />
-    {library && <Library current={current.id} completed={completed} close={() => setLibrary(false)}
-      choose={problem => {
-        setCurrent(problem);
-        save("current", problem.id);
-        setLibrary(false);
-      }} />}
+    {library && <Library current={current.id} completed={completed} close={() => setLibrary(false)} />}
   </>;
 }
