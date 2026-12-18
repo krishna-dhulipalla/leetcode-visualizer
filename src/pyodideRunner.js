@@ -1,67 +1,48 @@
-import runnerSource from "../server/python_trace_runner.py?raw";
+// One active case at a time. Terminating the worker also interrupts code
+// outside the line tracer, including an infinite loop at module scope.
+let worker;
+let pending;
 
-const PYODIDE_VERSION = "0.29.4";
-const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
-const PYODIDE_SCRIPT_URL = `${PYODIDE_INDEX_URL}pyodide.js`;
+export function cancelPendingRun() {
+  if (pending) stopRunner();
+}
 
-let pyodidePromise;
-let scriptPromise;
+export function stopRunner(message = "Run stopped.") {
+  if (worker) {
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+  }
+  worker = undefined;
+  if (pending) {
+    clearTimeout(pending.timer);
+    pending.reject(new Error(message));
+    pending = undefined;
+  }
+}
 
-function loadPyodideScript() {
-  if (window.loadPyodide) return Promise.resolve();
-  if (scriptPromise) return scriptPromise;
-
-  scriptPromise = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = PYODIDE_SCRIPT_URL;
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Unable to load Pyodide runtime from the CDN."));
-    document.head.appendChild(script);
+export function runTraceInBrowser(payload) {
+  if (pending) return Promise.reject(new Error("A trace is already running."));
+  if (!worker) {
+    worker = new Worker(new URL("./traceWorker.js", import.meta.url), { type: "module" });
+    worker.onerror = (event) => stopRunner(event.message || "Could not start Python. Retry the run.");
+    worker.onmessage = ({ data }) => {
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      if (data.type === "running") {
+        pending.timer = setTimeout(() => stopRunner("Time limit exceeded. Check for an infinite loop."), 8000);
+      } else if (data.type === "result") {
+        pending.resolve(data.result);
+        pending = undefined;
+      } else {
+        stopRunner(data.message || "Python failed to load. Retry the run.");
+      }
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => stopRunner("Python took too long to start. Retry the run."), 60000);
+    pending = { resolve, reject, timer };
+    const indexURL = new URL(`./${__PYODIDE_DIR__}/`, document.baseURI).href;
+    worker.postMessage({ payload, indexURL });
   });
-
-  return scriptPromise;
 }
-
-async function loadRuntime() {
-  if (pyodidePromise) return pyodidePromise;
-
-  pyodidePromise = (async () => {
-    await loadPyodideScript();
-    const pyodide = await window.loadPyodide({ indexURL: PYODIDE_INDEX_URL });
-    pyodide.globals.set("__PYODIDE_RUNNER__", true);
-    pyodide.runPython(runnerSource);
-    return pyodide;
-  })();
-
-  return pyodidePromise;
-}
-
-const TRACE_WRAPPER = `
-import json
-
-payload = json.loads(__trace_payload_json)
-try:
-    __trace_result_json = json.dumps(run_trace(payload), allow_nan=False)
-except Exception as exc:
-    error_line, error_line_text = extract_error_location(exc)
-    error_payload = {
-        "ok": False,
-        "error": str(exc),
-        "traceback": traceback.format_exc(limit=8),
-    }
-    if error_line is not None:
-        error_payload["errorLine"] = error_line
-        error_payload["errorLineText"] = error_line_text
-    __trace_result_json = json.dumps(error_payload, allow_nan=False)
-__trace_result_json
-`;
-
-export async function runTraceInBrowser(payload) {
-  const pyodide = await loadRuntime();
-  pyodide.globals.set("__trace_payload_json", JSON.stringify(payload));
-  const resultJson = pyodide.runPython(TRACE_WRAPPER);
-  return JSON.parse(resultJson);
-}
-
-export { PYODIDE_VERSION };

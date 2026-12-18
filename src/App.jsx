@@ -1,31 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { runTraceInBrowser } from "./pyodideRunner.js";
-
-const DEFAULT_CODE = `from typing import List
-
-class Solution:
-    def minEatingSpeed(self, piles: List[int], h: int) -> int:
-        left, right = 1, max(piles)
-        ans = right
-
-        while left <= right:
-            mid = (left + right) // 2
-            totalTime = 0
-            for pile in piles:
-                totalTime += (pile + mid - 1) // mid
-            if totalTime <= h:
-                ans = mid
-                right = mid - 1
-            else:
-                left = mid + 1
-
-        return ans
-`;
-
-const DEFAULT_TESTCASE = `piles = [3,6,7,11]
-h = 8`;
-
-const DEFAULT_EXPECTED_OUTPUT = "4";
+import { cancelPendingRun, runTraceInBrowser, stopRunner } from "./pyodideRunner.js";
+import { problems, custom } from "./problems.js";
+import { Guide, Library } from "./Lessons.jsx";
+import { MAX_CASES, read, save, loadDraft, verdict, annotateFrames, filterFrames, closestStep } from "./practice.js";
 
 function PlayIcon() {
   return (
@@ -90,6 +67,10 @@ function clamp(value, min, max) {
 function valueLabel(value) {
   if (value === undefined || value === null) return "undefined";
   if (value.label !== undefined) return value.label;
+  if (["linked-list", "tree", "set"].includes(value.type)) {
+    const end = value.cycleTo != null ? " ↩ " + value.cycleTo : "";
+    return "[" + value.value.map(valueLabel).join(", ") + "]" + end;
+  }
   if (value.type === "array" || value.type === "tuple") {
     return `[${value.value.map(valueLabel).join(", ")}]`;
   }
@@ -129,6 +110,8 @@ const VISUALIZATION_TYPES = {
   window: "window",
   tree: "tree",
   graph: "graph",
+  grid: "grid",
+  linked: "linked",
   dp: "dp"
 };
 
@@ -137,241 +120,11 @@ const VISUALIZATION_OPTIONS = [
   { value: VISUALIZATION_TYPES.pointers, label: "Two pointers" },
   { value: VISUALIZATION_TYPES.window, label: "Sliding window" },
   { value: VISUALIZATION_TYPES.tree, label: "Tree" },
+  { value: VISUALIZATION_TYPES.linked, label: "Linked list" },
+  { value: VISUALIZATION_TYPES.grid, label: "Grid DFS" },
   { value: VISUALIZATION_TYPES.graph, label: "Graph" },
   { value: VISUALIZATION_TYPES.dp, label: "DP table" }
 ];
-
-const PROBLEM_PRESETS = [
-  {
-    id: "koko",
-    title: "875. Koko Eating Bananas",
-    visualType: VISUALIZATION_TYPES.default,
-    code: DEFAULT_CODE,
-    testcase: DEFAULT_TESTCASE,
-    expectedOutput: DEFAULT_EXPECTED_OUTPUT
-  },
-  {
-    id: "two-sum-ii",
-    title: "167. Two Sum II",
-    visualType: VISUALIZATION_TYPES.pointers,
-    code: `class Solution:
-    def twoSum(self, numbers, target):
-        l, r = 0, len(numbers) - 1
-        while l < r:
-            total = numbers[l] + numbers[r]
-            if total == target:
-                return [l + 1, r + 1]
-            if total < target:
-                l += 1
-            else:
-                r -= 1
-        return []
-`,
-    testcase: `numbers = [2,7,11,15]
-target = 9`,
-    expectedOutput: "[1, 2]"
-  },
-  {
-    id: "valid-parentheses",
-    title: "20. Valid Parentheses",
-    visualType: VISUALIZATION_TYPES.default,
-    code: `class Solution:
-    def isValid(self, s: str) -> bool:
-        pairs = {")": "(", "}": "{", "]": "["}
-        stack = []
-        for char in s:
-            if char in pairs.values():
-                stack.append(char)
-            elif not stack or stack[-1] != pairs[char]:
-                return False
-            else:
-                stack.pop()
-        return not stack
-`,
-    testcase: `s = "({[]})"`,
-    expectedOutput: "true"
-  },
-  {
-    id: "merge-intervals",
-    title: "56. Merge Intervals",
-    visualType: VISUALIZATION_TYPES.default,
-    code: `class Solution:
-    def merge(self, intervals):
-        intervals.sort()
-        merged = []
-        for start, end in intervals:
-            if not merged or merged[-1][1] < start:
-                merged.append([start, end])
-            else:
-                merged[-1][1] = max(merged[-1][1], end)
-        return merged
-`,
-    testcase: `intervals = [[1,3],[2,6],[8,10],[15,18]]`,
-    expectedOutput: "[[1, 6], [8, 10], [15, 18]]"
-  },
-  {
-    id: "binary-search",
-    title: "704. Binary Search",
-    visualType: VISUALIZATION_TYPES.pointers,
-    code: `class Solution:
-    def search(self, nums, target):
-        l, r = 0, len(nums) - 1
-        while l <= r:
-            mid = (l + r) // 2
-            if nums[mid] == target:
-                return mid
-            if nums[mid] < target:
-                l = mid + 1
-            else:
-                r = mid - 1
-        return -1
-`,
-    testcase: `nums = [-1,0,3,5,9,12]
-target = 9`,
-    expectedOutput: "4"
-  },
-  {
-    id: "max-subarray",
-    title: "53. Maximum Subarray",
-    visualType: VISUALIZATION_TYPES.default,
-    code: `class Solution:
-    def maxSubArray(self, nums):
-        best = nums[0]
-        cur = 0
-        for num in nums:
-            cur = max(num, cur + num)
-            best = max(best, cur)
-        return best
-`,
-    testcase: `nums = [-2,1,-3,4,-1,2,1,-5,4]`,
-    expectedOutput: "6"
-  },
-  {
-    id: "climbing-stairs",
-    title: "70. Climbing Stairs",
-    visualType: VISUALIZATION_TYPES.dp,
-    code: `class Solution:
-    def climbStairs(self, n: int) -> int:
-        dp = [[0] for _ in range(n + 1)]
-        dp[0][0] = 1
-        dp[1][0] = 1
-        for i in range(2, n + 1):
-            dp[i][0] = dp[i - 1][0] + dp[i - 2][0]
-        return dp[n][0]
-`,
-    testcase: `n = 5`,
-    expectedOutput: "8"
-  },
-  {
-    id: "house-robber",
-    title: "198. House Robber",
-    visualType: VISUALIZATION_TYPES.dp,
-    code: `class Solution:
-    def rob(self, nums):
-        dp = [[0] for _ in range(len(nums) + 1)]
-        for i in range(1, len(nums) + 1):
-            dp[i][0] = max(dp[i - 1][0], dp[i - 2][0] + nums[i - 1])
-        return dp[len(nums)][0]
-`,
-    testcase: `nums = [2,7,9,3,1]`,
-    expectedOutput: "12"
-  },
-  {
-    id: "longest-substring",
-    title: "3. Longest Substring",
-    visualType: VISUALIZATION_TYPES.window,
-    code: `class Solution:
-    def lengthOfLongestSubstring(self, s: str) -> int:
-        seen = set()
-        left = 0
-        best = 0
-        for right, char in enumerate(s):
-            while char in seen:
-                seen.remove(s[left])
-                left += 1
-            seen.add(char)
-            best = max(best, right - left + 1)
-        return best
-`,
-    testcase: `s = "abcabcbb"`,
-    expectedOutput: "3"
-  },
-  {
-    id: "diameter-tree",
-    title: "543. Diameter of Binary Tree",
-    visualType: VISUALIZATION_TYPES.tree,
-    code: `class Solution:
-    def diameterOfBinaryTree(self, root: Optional[TreeNode]) -> int:
-        ans = 0
-
-        def dfs(node):
-            nonlocal ans
-            if not node:
-                return 0
-            left = dfs(node.left)
-            right = dfs(node.right)
-            ans = max(ans, left + right)
-            return 1 + max(left, right)
-
-        dfs(root)
-        return ans
-`,
-    testcase: `root = [1,null,2,3,4,5]`,
-    expectedOutput: "3"
-  },
-  {
-    id: "linked-list-cycle",
-    title: "141. Linked List Cycle",
-    visualType: VISUALIZATION_TYPES.pointers,
-    code: `class Solution:
-    def hasCycle(self, head: Optional[ListNode]) -> bool:
-        slow = head
-        fast = head
-        while fast and fast.next:
-            slow = slow.next
-            fast = fast.next.next
-            if slow is fast:
-                return True
-        return False
-`,
-    testcase: `head = [3,2,0,-4]
-pos = 1`,
-    expectedOutput: "true"
-  },
-  {
-    id: "number-islands",
-    title: "200. Number of Islands",
-    visualType: VISUALIZATION_TYPES.graph,
-    code: `class Solution:
-    def numIslands(self, grid) -> int:
-        rows, cols = len(grid), len(grid[0])
-        seen = set()
-        islands = 0
-
-        def dfs(r, c):
-            if r < 0 or c < 0 or r == rows or c == cols:
-                return
-            if grid[r][c] == "0" or (r, c) in seen:
-                return
-            seen.add((r, c))
-            dfs(r + 1, c)
-            dfs(r - 1, c)
-            dfs(r, c + 1)
-            dfs(r, c - 1)
-
-        for r in range(rows):
-            for c in range(cols):
-                if grid[r][c] == "1" and (r, c) not in seen:
-                    islands += 1
-                    dfs(r, c)
-        return islands
-`,
-    testcase: `grid = [["1","1","0"],["0","1","0"],["1","0","1"]]`,
-    expectedOutput: "3"
-  }
-];
-
-const DEFAULT_PRESET = PROBLEM_PRESETS.find((preset) => preset.id === "two-sum-ii") || PROBLEM_PRESETS[0];
 
 const PYTHON_KEYWORDS = new Set([
   "and",
@@ -411,10 +164,6 @@ const PYTHON_KEYWORDS = new Set([
 
 const PYTHON_TOKEN_PATTERN =
   /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#.*|\b[A-Za-z_][A-Za-z0-9_]*\b|\b\d+(?:\.\d+)?\b)/g;
-
-function isFlowLine(lineText = "") {
-  return /^(if|elif|else|for|while|return|break|continue)\b/.test(lineText.trim());
-}
 
 function escapeHtml(text) {
   return text
@@ -462,69 +211,32 @@ function editableTarget(target) {
   return ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName) || target?.isContentEditable;
 }
 
-function annotateTraceFrame(frame, index, frames) {
-  const previousFrame = frames[index - 1];
-  const changed = index === 0 ? [] : [...changedNames(frame.locals, previousFrame?.locals)];
-  const changeSource = previousFrame && changed.length ? previousFrame : null;
-
-  return {
-    ...frame,
-    rawIndex: index,
-    changed,
-    displayLine: changeSource?.line ?? frame.line,
-    displayLineText: changeSource?.lineText ?? frame.lineText,
-    displayMode: index === 0 ? "initial" : changeSource ? "update" : frame.event === "return" ? "return" : "line"
-  };
-}
-
-function buildTraceFrames(frames, mode) {
-  const annotated = frames.map((frame, index) => annotateTraceFrame(frame, index, frames));
-  if (mode === TRACE_MODES.raw) return annotated;
-
-  const filtered = annotated.filter((frame, index) => {
-    if (index === 0 || frame.event === "return") return true;
-    if (frame.changed.length > 0) return true;
-    return mode === TRACE_MODES.flow && isFlowLine(frame.lineText);
-  });
-
-  return filtered.length ? filtered : annotated;
-}
-
-function useTracePlayback(frames) {
-  const [step, setStep] = useState(0);
+function useTracePlayback(frames, breaks) {
+  const [rawIndex, setRaw] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const step = closestStep(frames, rawIndex);
+  const end = frames.length - 1;
 
-  useEffect(() => {
-    setStep(0);
+  const seekRaw = (index) => {
     setIsPlaying(false);
-  }, [frames]);
-
-  useEffect(() => {
-    if (!isPlaying || frames.length <= 1) return undefined;
-
-    const interval = window.setInterval(() => {
-      setStep((current) => {
-        if (current >= frames.length - 1) {
-          window.clearInterval(interval);
-          setIsPlaying(false);
-          return current;
-        }
-        return current + 1;
-      });
-    }, 650 / speed);
-
-    return () => window.clearInterval(interval);
-  }, [frames.length, isPlaying, speed]);
-
-  return {
-    step,
-    setStep: (next) => setStep(clamp(next, 0, Math.max(frames.length - 1, 0))),
-    isPlaying,
-    setIsPlaying,
-    speed,
-    setSpeed
+    setRaw(index);
   };
+  const setStep = index => seekRaw(frames[clamp(index, 0, end)]?.rawIndex ?? 0);
+  function togglePlay() {
+    if (!isPlaying && step === end) setRaw(0);
+    setIsPlaying(!isPlaying);
+  }
+  useEffect(() => {
+    if (!isPlaying || step >= end) return;
+    const timer = setTimeout(() => {
+      const next = frames[step + 1];
+      setRaw(next.rawIndex);
+      if (step + 1 === end || breaks.includes(next.displayLine)) setIsPlaying(false);
+    }, 650 / speed);
+    return () => clearTimeout(timer);
+  }, [frames, isPlaying, step, end, speed, breaks]);
+  return { step, setStep, seekRaw, isPlaying, setIsPlaying, togglePlay, speed, setSpeed };
 }
 
 function categorizeVariables(locals = {}) {
@@ -554,17 +266,6 @@ function categorizeVariables(locals = {}) {
   });
 
   return groups;
-}
-
-function changedNames(current, previous) {
-  const changed = new Set();
-  const names = new Set([...Object.keys(current || {}), ...Object.keys(previous || {})]);
-  names.forEach((name) => {
-    if (stableValue(current?.[name]) !== stableValue(previous?.[name])) {
-      changed.add(name);
-    }
-  });
-  return changed;
 }
 
 function changedCellKeys(currentValue, previousValue) {
@@ -869,15 +570,15 @@ function selectRole(options, selectedName, preferredNames = [], allowEmpty = fal
   if (allowEmpty && selectedName === "") return "";
   if (selectedName && options.some((option) => option.name === selectedName)) return selectedName;
   const preferred = preferredNames.find((name) => options.some((option) => option.name === name));
-  return preferred || options[0]?.name || "";
+  return preferred || (allowEmpty ? "" : options[0]?.name || "");
 }
 
 function resolveVisualizationRoles(type, roles, choices) {
   if (type === VISUALIZATION_TYPES.pointers) {
     return {
       sequence: selectRole(choices.sequences, roles.sequence, ["nums", "arr", "piles", "s"]),
-      pointerA: selectRole(choices.scalars, roles.pointerA, ["left", "l", "slow", "start", "i"]),
-      pointerB: selectRole(choices.scalars, roles.pointerB, ["right", "r", "fast", "end", "j", "mid"], true)
+      pointerA: selectRole(choices.scalars, roles.pointerA, ["left", "l", "slow", "write", "start", "i"], true),
+      pointerB: selectRole(choices.scalars, roles.pointerB, ["right", "r", "fast", "read", "end", "j", "mid"], true)
     };
   }
   if (type === VISUALIZATION_TYPES.window) {
@@ -909,13 +610,14 @@ function resolveVisualizationRoles(type, roles, choices) {
   return {};
 }
 
-function CodeEditor({ code, setCode, currentLine, errorLine }) {
+function CodeEditor({ code, setCode, currentLine, errorLine, breaks, toggleBreak, children }) {
   const gutterRef = useRef(null);
   const syntaxRef = useRef(null);
   const lineHighlightRef = useRef(null);
   const textareaRef = useRef(null);
   const highlightedCode = useMemo(() => highlightPython(code), [code]);
-  const lineCount = Math.max(code.split("\n").length, 18);
+  const sourceLength = code.split("\n").length;
+  const lineCount = Math.max(sourceLength, 18);
   const lines = Array.from({ length: lineCount }, (_, index) => index + 1);
   const syncGutterScroll = (event) => {
     if (gutterRef.current) {
@@ -930,12 +632,30 @@ function CodeEditor({ code, setCode, currentLine, errorLine }) {
       syntaxRef.current.scrollLeft = event.currentTarget.scrollLeft;
     }
   };
+  useEffect(() => {
+    const editor = textareaRef.current;
+    const line = currentLine || errorLine;
+    if (!line) return;
+    const y = (line - 1) * parseFloat(getComputedStyle(editor).lineHeight);
+    if (y < editor.scrollTop || y + 32 > editor.scrollTop + editor.clientHeight) {
+      editor.scrollTop = Math.max(0, y - editor.clientHeight / 2);
+    }
+  }, [currentLine, errorLine]);
   const restoreSelection = (start, end) => {
     window.requestAnimationFrame(() => {
       textareaRef.current?.setSelectionRange(start, end);
     });
   };
   const handleKeyDown = (event) => {
+    if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const {selectionStart: start, selectionEnd: end} = event.currentTarget;
+      const line = code.slice(0, start).split("\n").at(-1);
+      const indent = line.match(/^[ \t]*/)[0] + (line.trimEnd().endsWith(":") ? "    " : "");
+      event.preventDefault();
+      setCode(code.slice(0, start) + "\n" + indent + code.slice(end));
+      restoreSelection(start + indent.length + 1, start + indent.length + 1);
+      return;
+    }
     if (event.key !== "Tab") return;
 
     event.preventDefault();
@@ -977,19 +697,17 @@ function CodeEditor({ code, setCode, currentLine, errorLine }) {
 
   return (
     <section className="panel code-panel">
-      <div className="panel-header">
-        <span>Code</span>
-        <span className="file-status">solution.py <span /></span>
-      </div>
+      {children}
       <div className="editor-shell">
-        <div className="line-gutter" ref={gutterRef} aria-hidden="true">
+        <div className="line-gutter" ref={gutterRef}>
           {lines.map((line) => (
-            <div
-              key={line}
+            <button type="button" disabled={line > sourceLength}
+              key={line} aria-label={`Breakpoint on line ${line}`} aria-pressed={breaks.includes(line)}
+              title="Toggle playback breakpoint" onClick={() => toggleBreak(line)}
               className={`${line === currentLine ? "active-line" : ""} ${line === errorLine ? "error-line" : ""}`}
             >
               {line}
-            </div>
+            </button>
           ))}
         </div>
         <div className="code-input-wrap">
@@ -1014,24 +732,6 @@ function CodeEditor({ code, setCode, currentLine, errorLine }) {
           />
         </div>
       </div>
-    </section>
-  );
-}
-
-function TextInputPanel({ title, value, setValue, footer, minLines = 5 }) {
-  return (
-    <section className="panel input-panel">
-      <div className="panel-header">
-        <span>{title}</span>
-        {footer}
-      </div>
-      <textarea
-        className="input-textarea"
-        spellCheck="false"
-        rows={minLines}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-      />
     </section>
   );
 }
@@ -1245,7 +945,7 @@ function VisualizationControls({ type, setType, roles, setRole, choices, resolve
       {type === VISUALIZATION_TYPES.pointers ? (
         <>
           <RoleSelect label="Sequence" value={resolvedRoles.sequence} options={choices.sequences} onChange={(value) => setRole("sequence", value)} />
-          <RoleSelect label="Pointer A" value={resolvedRoles.pointerA} options={choices.scalars} onChange={(value) => setRole("pointerA", value)} />
+          <RoleSelect label="Pointer A" optional value={resolvedRoles.pointerA} options={choices.scalars} onChange={(value) => setRole("pointerA", value)} />
           <RoleSelect label="Pointer B" value={resolvedRoles.pointerB} options={choices.scalars} onChange={(value) => setRole("pointerB", value)} optional />
         </>
       ) : null}
@@ -1366,29 +1066,6 @@ function isNullSerialized(value) {
   return value?.type === "none" || value?.label === "null" || value?.value === null;
 }
 
-function findCurrentNodeValue(locals, treeName) {
-  // During recursion, the local variable with the same name as the tree arg
-  // (e.g. `root`) is often a subtree node. Extract its val to highlight it.
-  const localVar = locals?.[treeName];
-  if (!localVar) return null;
-  // If it's still a full tree, don't highlight anything special
-  if (localVar.type === "tree") {
-    const vals = localVar.value || [];
-    if (vals.length > 1) return null;
-    // Single-node tree: highlight that node's val
-    if (vals.length === 1 && !isNullSerialized(vals[0])) {
-      return vals[0].value !== undefined ? vals[0].value : vals[0].label;
-    }
-    return null;
-  }
-  // If it's an object (TreeNode serialized as object with val attribute)
-  if (localVar.type === "object" && typeof localVar.value === "object" && localVar.value?.val) {
-    const v = localVar.value.val;
-    return v.value !== undefined ? v.value : v.label;
-  }
-  return null;
-}
-
 function TreeVisualization({ locals, roles, traceArgs }) {
   // Try to get the tree from locals first, then fall back to traceArgs
   // for the full tree (during recursion, local `root` is just a subtree node)
@@ -1403,7 +1080,8 @@ function TreeVisualization({ locals, roles, traceArgs }) {
   const nodes = useArgTree ? argNodes : localNodes;
 
   // Find which node is currently being visited (for highlighting)
-  const currentVal = useArgTree ? findCurrentNodeValue(locals, roles.tree) : null;
+  const cursor = locals.node ?? locals.cur ?? locals[roles.tree];
+  const currentIndex = cursor?.nodes?.[0]?.sourceIndex;
 
   if (!displayTree || !nodes.length) {
     return <GuidanceMessage>Choose a TreeNode variable from the trace.</GuidanceMessage>;
@@ -1411,39 +1089,28 @@ function TreeVisualization({ locals, roles, traceArgs }) {
 
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const positions = new Map();
-  const levels = [];
-  const visited = new Set([nodes[0].id]);
-  const queue = [{ id: nodes[0].id, depth: 0 }];
-
-  while (queue.length) {
-    const { id, depth } = queue.shift();
-    const node = byId.get(id);
-    if (!node) continue;
-    if (!levels[depth]) levels[depth] = [];
-    levels[depth].push(node);
-
-    [node.left, node.right].forEach((childId) => {
-      if (childId !== null && childId !== undefined && byId.has(childId) && !visited.has(childId)) {
-        visited.add(childId);
-        queue.push({ id: childId, depth: depth + 1 });
-      }
-    });
-  }
-
+  let maxDepth = 0;
   const nodeRadius = 18;
   const levelSpacing = 52;
-  const width = 720;
-  const height = Math.max(110, nodeRadius * 2 + 16 + (levels.length - 1) * levelSpacing);
+  const width = Math.max(540, 52 * (nodes.length + 1));
 
-  // Position nodes: use a width-division approach per level
-  levels.forEach((levelNodes, depth) => {
-    levelNodes.forEach((node, index) => {
-      positions.set(node.id, {
-        x: Math.round(((index + 1) / (levelNodes.length + 1)) * width),
-        y: nodeRadius + 8 + depth * levelSpacing
-      });
+
+  // In-order positions keep a single left or right child on the correct side.
+  const placed = new Set();
+  let column = 0;
+  function place(node, depth) {
+    if (!node || placed.has(node.id)) return;
+    placed.add(node.id);
+    maxDepth = Math.max(maxDepth, depth);
+    place(byId.get(node.left), depth + 1);
+    positions.set(node.id, {
+      x: (++column * width) / (nodes.length + 1),
+      y: nodeRadius + 8 + depth * levelSpacing
     });
-  });
+    place(byId.get(node.right), depth + 1);
+  }
+  place(nodes[0], 0);
+  const height = Math.max(110, nodeRadius * 2 + 16 + maxDepth * levelSpacing);
 
   const visibleNodes = nodes.filter((node) => positions.has(node.id));
   const edges = visibleNodes.flatMap((node) => {
@@ -1455,14 +1122,13 @@ function TreeVisualization({ locals, roles, traceArgs }) {
 
   return (
     <div className="guided-render tree-render">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${displayTree.name} tree visualization`}>
+      <svg style={{minWidth: Math.max(380, (nodes.length + 1) * 44)}} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${displayTree.name} tree visualization`}>
         {edges.map((edge) => (
           <line key={edge.key} x1={edge.from.x} y1={edge.from.y} x2={edge.to.x} y2={edge.to.y} />
         ))}
         {visibleNodes.map((node) => {
           const position = positions.get(node.id);
-          const nodeVal = node.value?.value !== undefined ? node.value.value : node.value?.label;
-          const isCurrent = currentVal !== null && String(nodeVal) === String(currentVal);
+          const isCurrent = currentIndex != null && node.sourceIndex === currentIndex;
           return (
             <g key={node.id} transform={`translate(${position.x} ${position.y})`} className={isCurrent ? "tree-node-active" : ""}>
               <circle r={nodeRadius} className={isCurrent ? "active" : ""} />
@@ -1550,10 +1216,44 @@ function DpVisualization({ locals, roles }) {
   );
 }
 
+function GridVisualization({ locals }) {
+  const rows = matrixRows(variableByName(locals, "grid"));
+  const visited = new Set((locals.seen?.type === "set" ? locals.seen.value : [])
+    .filter(item => item.type === "tuple").map(item => item.value.map(valueLabel).join(",")));
+  if (!rows.length) return <GuidanceMessage>Use a matrix named grid to explore DFS.</GuidanceMessage>;
+  return (
+    <div className="grid-board">
+      {rows.map((row, r) => <div className="dp-row" key={r}>
+        {row.map((item, c) => <span key={c}
+          className={`dp-cell ${visited.has(`${r},${c}`) ? "visited" : ""} ${locals.r?.value === r && locals.c?.value === c ? "active-cell" : ""}`}>
+          {String(item.value)}
+        </span>)}
+      </div>)}
+      <small>Teal cells have been visited. The outline marks (r, c).</small>
+    </div>
+  );
+}
+
+function LinkedVisualization({ locals, traceArgs }) {
+  const head = traceArgs?.head;
+  if (!head?.indices) return <GuidanceMessage>Use a linked list input named head.</GuidanceMessage>;
+  const markers = Object.entries(locals).flatMap(([label, value]) => {
+    const sourceIndex = value?.indices?.[0];
+    const index = head.indices.indexOf(sourceIndex);
+    return index < 0 || sourceIndex == null ? [] : [{ label, index }];
+  });
+  return <div className="guided-render">
+    <small>Original node positions{head.cycleTo != null ? " · tail connects to " + head.cycleTo : ""}</small>
+    <SequenceCells variable={{name:"head", value:head}} markers={markers} />
+  </div>;
+}
+
 function GuidedVisualization({ type, locals, roles, traceArgs }) {
   if (type === VISUALIZATION_TYPES.pointers) return <PointerVisualization locals={locals} roles={roles} />;
   if (type === VISUALIZATION_TYPES.window) return <WindowVisualization locals={locals} roles={roles} />;
   if (type === VISUALIZATION_TYPES.tree) return <TreeVisualization locals={locals} roles={roles} traceArgs={traceArgs} />;
+  if (type === VISUALIZATION_TYPES.linked) return <LinkedVisualization locals={locals} traceArgs={traceArgs} />;
+  if (type === VISUALIZATION_TYPES.grid) return <GridVisualization locals={locals} />;
   if (type === VISUALIZATION_TYPES.graph) return <GraphVisualization locals={locals} roles={roles} />;
   if (type === VISUALIZATION_TYPES.dp) return <DpVisualization locals={locals} roles={roles} />;
   return null;
@@ -1561,7 +1261,7 @@ function GuidedVisualization({ type, locals, roles, traceArgs }) {
 
 function Visualization({ frame, previousFrame, controlFlow, traceArgs, visualType, setVisualType, visualRoles, setVisualRoles }) {
   const groups = useMemo(() => categorizeVariables(frame?.locals), [frame]);
-  const changed = useMemo(() => changedNames(frame?.locals, previousFrame?.locals), [frame, previousFrame]);
+  const changed = new Set(frame?.changed || []);
   const lineNumber = frame?.displayLine ?? frame?.line;
   const activeLoops = useMemo(() => activeLoopStack(controlFlow, lineNumber), [controlFlow, lineNumber]);
   const activeHighlights = useMemo(() => buildActiveHighlights(frame, activeLoops), [activeLoops, frame]);
@@ -1572,7 +1272,7 @@ function Visualization({ frame, previousFrame, controlFlow, traceArgs, visualTyp
 
   return (
     <div className={`visual-grid ${visualType !== VISUALIZATION_TYPES.default ? "with-guidance" : ""}`}>
-      <ActiveFlowPanel loops={activeLoops} />
+      {activeLoops.length > 0 && <ActiveFlowPanel loops={activeLoops} />}
 
       <section className="guided-panel">
         <VisualizationControls
@@ -1645,7 +1345,7 @@ function Visualization({ frame, previousFrame, controlFlow, traceArgs, visualTyp
 }
 
 function Playback({ frames, rawCount, playback, traceMode, setTraceMode }) {
-  const { step, setStep, isPlaying, setIsPlaying, speed, setSpeed } = playback;
+  const { step, setStep, isPlaying, togglePlay, speed, setSpeed } = playback;
   const max = Math.max(frames.length - 1, 0);
 
   return (
@@ -1653,7 +1353,7 @@ function Playback({ frames, rawCount, playback, traceMode, setTraceMode }) {
       <button className="icon-button" type="button" onClick={() => setStep(step - 1)} disabled={!frames.length || step === 0} title="Previous step">
         <StepBackIcon />
       </button>
-      <button className="play-button" type="button" onClick={() => setIsPlaying(!isPlaying)} disabled={!frames.length} title={isPlaying ? "Pause" : "Play"}>
+      <button className="play-button" type="button" onClick={togglePlay} disabled={frames.length < 2} title={isPlaying ? "Pause" : "Play"}>
         {isPlaying ? <PauseIcon /> : <PlayIcon />}
       </button>
       <button className="icon-button" type="button" onClick={() => setStep(step + 1)} disabled={!frames.length || step === max} title="Next step">
@@ -1695,253 +1395,365 @@ function Playback({ frames, rawCount, playback, traceMode, setTraceMode }) {
   );
 }
 
-function TraceLog({ frames, currentRawStep, selectRawStep, isOpen, setIsOpen }) {
+function Inspector({ frame, frames, jump }) {
+  const [watch, setWatch] = useState("");
+  const names = useMemo(() => [...new Set(frames.flatMap(f => Object.keys(f.locals)))].sort(), [frames]);
+  const history = useMemo(() => watch ? frames.filter(f =>
+    Object.hasOwn(f.locals, watch) && (!f.previous || f.changed.includes(watch))) : [], [frames, watch]);
+  const value = watch ? frame.locals[watch] : null;
+  const before = history.findLast(f => f.rawIndex < frame.rawIndex);
+  const after = history.find(f => f.rawIndex > frame.rawIndex);
   return (
-    <section className={`panel trace-log ${isOpen ? "expanded" : ""}`}>
-      <button className="trace-log-toggle" type="button" onClick={() => setIsOpen((open) => !open)}>
-        <span>Raw Trace / Event Log</span>
-        <strong>{isOpen ? "Hide" : "Show"} {frames.length} snapshots</strong>
-      </button>
-      {isOpen ? <div className="log-list">
-        {frames.length === 0 ? (
-          <div className="empty-log">Run the trace to see each executed line.</div>
-        ) : (
-          frames.map((frame, index) => (
-            <button
-              type="button"
-              className={`log-row ${index === currentRawStep ? "selected" : ""}`}
-              key={`${frame.line}-${index}`}
-              onClick={() => selectRawStep(index)}
-            >
-              <span className="log-index">{index + 1}</span>
-              <span className="log-message">
-                {frame.event === "return" ? "Return value" : frame.lineText.trim() || `Line ${frame.line}`}
-              </span>
-              <code>{frame.event === "return" ? valueLabel(frame.returnValue) : `line ${frame.line}`}</code>
-            </button>
-          ))
-        )}
-      </div> : null}
-    </section>
-  );
-}
-
-function ResultBar({ trace, error, errorLine, expectedOutput }) {
-  if (error) {
-    return <div className="status-bar error">Trace failed{errorLine ? ` on line ${errorLine}` : ""}: {error}</div>;
-  }
-
-  if (!trace?.ok) {
-    return <div className="status-bar idle">Ready. Paste a Python LeetCode solution and testcase, then run trace.</div>;
-  }
-
-  const result = valueLabel(trace.result);
-  const expected = expectedOutput.trim();
-  const matches = expected && expected === result;
-
-  return (
-    <div className={`status-bar ${matches ? "success" : "ready"}`}>
-      <span>{trace.callName}({trace.params.join(", ")})</span>
-      <span>Result: <strong>{result}</strong></span>
-      {expected ? <span>{matches ? "Matches expected output" : `Expected ${expected}`}</span> : null}
+    <div className="inspector">
+      <div className="call-path">
+        <span className="eyebrow">Stack</span>
+        <code title={frame.stack.join(" → ")}>{frame.stack.length > 5 ? "… → " : ""}{frame.stack.slice(-5).join(" → ")}</code>
+        <span className="depth">Depth {frame.stack.length}</span>
+      </div>
+      <div className="step-description">
+        <b>Line {frame.displayLine}</b>
+        <code>{frame.displayLineText.trim()}</code>
+      </div>
+      <div className="delta">
+        {frame.event === "return" ? <span>Returns <strong>{valueLabel(frame.returnValue)}</strong></span> :
+          frame.changed.length ? frame.changed.map(name => (
+            <span key={name}>{name} = {frame.previous?.locals[name] && <>{valueLabel(frame.previous.locals[name])} → </>}
+              <strong>{Object.hasOwn(frame.locals, name) ? valueLabel(frame.locals[name]) : "removed"}</strong>
+            </span>
+          )) : frame.previous ? "No local values changed." : "Function entry · inspect the arguments before stepping."}
+      </div>
+      <div className="watch">
+        <select aria-label="Watch variable" value={watch} onChange={e => setWatch(e.target.value)}>
+          <option value="">Watch variable…</option>
+          {names.map(name => <option key={name}>{name}</option>)}
+        </select>
+        {watch ? <>
+          <code>{value ? valueLabel(value) : "Out of scope"}</code>
+          <button className="subtle" disabled={!before} onClick={() => jump(before.rawIndex)} aria-label="Previous change">←</button>
+          <button className="subtle" disabled={!after} onClick={() => jump(after.rawIndex)}>Next change →</button>
+        </> : <small>Click a line number to pause there during playback.</small>}
+      </div>
     </div>
   );
 }
 
-function App() {
-  const [selectedPreset, setSelectedPreset] = useState(DEFAULT_PRESET.id);
-  const [code, setCode] = useState(DEFAULT_PRESET.code);
-  const [testcase, setTestcase] = useState(DEFAULT_PRESET.testcase);
-  const [expectedOutput, setExpectedOutput] = useState(DEFAULT_PRESET.expectedOutput);
-  const [trace, setTrace] = useState(null);
-  const [error, setError] = useState("");
-  const [errorLine, setErrorLine] = useState(null);
-  const [isRunning, setIsRunning] = useState(false);
-  const [isRawLogOpen, setIsRawLogOpen] = useState(false);
-  const [traceMode, setTraceMode] = useState(TRACE_MODES.updates);
-  const [visualType, setVisualType] = useState(VISUALIZATION_TYPES.default);
-  const [visualRoles, setVisualRoles] = useState({});
-  const [theme, setTheme] = useState(() => window.localStorage.getItem("leetcode-visualizer-theme") || "dark");
-  const rawFrames = trace?.frames || [];
-  const visibleFrames = useMemo(() => buildTraceFrames(rawFrames, traceMode), [rawFrames, traceMode]);
-  const playback = useTracePlayback(visibleFrames);
-  const currentFrame = visibleFrames[playback.step];
-  const previousFrame = visibleFrames[playback.step - 1];
-  const runIdRef = useRef(0);
+function Log({ frames, selected, jump }) {
+  const [filter, setFilter] = useState("");
+  const matches = frames.filter(f =>
+    [f.line, f.lineText, f.stack.at(-1), ...f.changed].join(" ").toLowerCase().includes(filter.trim().toLowerCase()));
+  return <div className="events">
+    <input placeholder="Filter by line, function or changed variable" value={filter} onChange={e => setFilter(e.target.value)} />
+    {matches.length === 0 && <p>No matching events.</p>}
+    {matches.map(frame => (
+      <button type="button" className={`log-row ${frame.rawIndex === selected ? "selected" : ""}`}
+        key={frame.rawIndex} onClick={() => jump(frame.rawIndex)}>
+        <span className="log-index">{frame.rawIndex + 1}</span>
+        <span className="log-message">{frame.stack.at(-1)} · {frame.lineText.trim()}</span>
+        <code>{frame.event === "return" ? "→ " + valueLabel(frame.returnValue) : "L" + frame.line}</code>
+      </button>
+    ))}
+  </div>;
+}
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem("leetcode-visualizer-theme", theme);
-  }, [theme]);
-
-  function selectRawStep(rawIndex) {
-    const visibleIndex = visibleFrames.findIndex((frame) => frame.rawIndex >= rawIndex);
-    playback.setStep(visibleIndex >= 0 ? visibleIndex : visibleFrames.length - 1);
-  }
-
-  function applyPreset(presetId) {
-    const preset = PROBLEM_PRESETS.find((item) => item.id === presetId);
-    if (!preset) return;
-    setSelectedPreset(preset.id);
-    setCode(preset.code);
-    setTestcase(preset.testcase);
-    setExpectedOutput(preset.expectedOutput);
-    setTrace(null);
-    setError("");
-    setErrorLine(null);
-    setIsRawLogOpen(false);
-    setTraceMode(TRACE_MODES.updates);
-    setVisualType(preset.visualType || VISUALIZATION_TYPES.default);
-    setVisualRoles({});
-  }
-
-  async function runTrace() {
-    if (isRunning) return;
-    const runId = runIdRef.current + 1;
-    runIdRef.current = runId;
-    setIsRunning(true);
-    setError("");
-    setErrorLine(null);
-
-    try {
-      const payload = await runTraceInBrowser({ code, testcase });
-      if (runId !== runIdRef.current) return;
-      if (!payload.ok) {
-        setTrace(null);
-        setError(payload.error || "Trace failed.");
-        setErrorLine(payload.errorLine ?? null);
-        return;
-      }
-      setTrace(payload);
-      setIsRawLogOpen(false);
-    } catch (requestError) {
-      setTrace(null);
-      setError(requestError.message);
-      setErrorLine(null);
-    } finally {
-      if (runId === runIdRef.current) {
-        setIsRunning(false);
-      }
-    }
-  }
-
-  useEffect(() => {
-    function handleKeyDown(event) {
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-        event.preventDefault();
-        runTrace();
-        return;
-      }
-
-      if (editableTarget(event.target)) return;
-
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        playback.setStep(playback.step + 1);
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        playback.setStep(playback.step - 1);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [playback, runTrace]);
-
-  return (
-    <main className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">C</span>
-          <strong>LeetCode Solution Visualizer</strong>
-        </div>
-        <label className="preset-select">
-          <span>Preset:</span>
-          <select value={selectedPreset} onChange={(event) => applyPreset(event.target.value)}>
-            {PROBLEM_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="language-select">
-          <span>Language:</span>
-          <select defaultValue="python">
-            <option value="python">Python</option>
-          </select>
-        </label>
-        <button className="primary-button" type="button" onClick={runTrace} disabled={isRunning}>
-          <RunIcon />
-          {isRunning ? "Loading / tracing..." : "Run Trace"}
-        </button>
-        <button className="secondary-button theme-toggle" type="button" onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}>
-          {theme === "dark" ? "Light" : "Dark"}
-        </button>
-        <button className="secondary-button" type="button" onClick={() => { setTrace(null); setError(""); setErrorLine(null); }}>
-          <ResetIcon />
-          Reset
-        </button>
-        <a
-          className="github-button"
-          href="https://github.com/krishna-dhulipalla/leetcode-visualizer"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Star this project on GitHub"
-        >
-          <GitHubIcon />
-          <span>Star</span>
-        </a>
-      </header>
-
-      <div className="workspace">
-        <div className="left-column">
-          <CodeEditor code={code} setCode={setCode} currentLine={currentFrame?.displayLine ?? currentFrame?.line} errorLine={errorLine} />
-          <TextInputPanel
-            title="Testcase Input"
-            value={testcase}
-            setValue={setTestcase}
-            footer={<span className="tab-label">Raw</span>}
-            minLines={6}
-          />
-          <TextInputPanel
-            title="Expected Output"
-            value={expectedOutput}
-            setValue={setExpectedOutput}
-            footer={<span className="optional-label">Optional</span>}
-            minLines={2}
-          />
-          <TraceLog
-            frames={rawFrames}
-            currentRawStep={currentFrame?.rawIndex ?? 0}
-            selectRawStep={selectRawStep}
-            isOpen={isRawLogOpen}
-            setIsOpen={setIsRawLogOpen}
-          />
-        </div>
-
-        <section className="panel right-column">
-          <div className="panel-header">
-            <span>Trace / Visualization</span>
-            <span className="trace-meta">{rawFrames.length} raw snapshots</span>
-          </div>
-          <Playback frames={visibleFrames} rawCount={rawFrames.length} playback={playback} traceMode={traceMode} setTraceMode={setTraceMode} />
-          <Visualization
-            frame={currentFrame}
-            previousFrame={previousFrame}
-            controlFlow={trace?.controlFlow}
-            traceArgs={trace?.args}
-            visualType={visualType}
-            setVisualType={setVisualType}
-            visualRoles={visualRoles}
-            setVisualRoles={setVisualRoles}
-          />
-        </section>
+function Cases({ draft, results, editCase, addCase, removeCase, selectCase, running, runIndex, settings }) {
+  const { cases, active } = draft;
+  const current = cases[active];
+  return <section className="cases panel">
+    <div className="case-header row">
+      <span className="eyebrow">Test cases</span>
+      <div>
+        <button className="link" disabled={running || cases.length >= MAX_CASES} onClick={addCase}>+ Add case</button>
+        <button className="subtle" disabled={running || cases.length === 1} onClick={removeCase} aria-label="Remove current case">Remove</button>
       </div>
+    </div>
+    <div className="case-tabs">
+      {cases.map((item, i) => {
+        const status = i === runIndex ? "Running" : verdict(results[i]);
+        return <button type="button" key={i} onClick={() => selectCase(i)} className={status} aria-pressed={i === active}>
+          Case {i + 1}{status && <b>{status}</b>}
+        </button>;
+      })}
+    </div>
+    <div className="test-fields">
+      <label>Input
+        <textarea aria-label="Testcase input" spellCheck={false} value={current.testcase}
+          onChange={e => editCase({testcase:e.target.value})} placeholder="nums = [2, 7], target = 9" />
+      </label>
+      <label>Expected <small>{draft.compareArg ? "· " + draft.compareArg : "· optional"}</small>
+        <textarea aria-label="Expected output" spellCheck={false} value={current.expectedOutput}
+          onChange={e => editCase({expectedOutput:e.target.value})} placeholder="Any result" />
+      </label>
+    </div>
+    {settings}
+  </section>;
+}
 
-      <ResultBar trace={trace} error={error} errorLine={errorLine} expectedOutput={expectedOutput} />
-    </main>
+function Result({ trace, current, compareArg, runIndex, total, results }) {
+  const status = verdict(trace);
+  const graded = results.filter(t => t && (!t.ok || t.matches !== null));
+  return (
+    <div role="status" className={`outcome ${status}`}>
+      {runIndex !== null ? <span>Running case {runIndex + 1} of {total}…</span> :
+        trace ? <>
+          <b>{status}{trace.errorLine ? " · line " + trace.errorLine : ""}</b>
+          {trace.ok ? <>
+            <span>{compareArg || "Output"} <code>{trace.outputText}</code></span>
+            {trace.matches === false && <span>Expected <code>{current.expectedOutput}</code></span>}
+          </> : <span>{trace.error}</span>}
+        </> : <span>Run this case to step through your code.</span>}
+      {graded.length > 0 && <strong>{graded.filter(r => r.matches).length}/{graded.length} passed</strong>}
+    </div>
   );
 }
 
-export default App;
+const EMPTY_FRAMES = [];
+
+function Workspace({ problem, theme, toggleTheme, library, reviewed, toggleReviewed }) {
+  const [draft, setDraft] = useState(() => loadDraft(problem));
+  const [saved, setSaved] = useState(true);
+  const [results, setResults] = useState([]);
+  const [runIndex, setRunIndex] = useState(null);
+  const [tab, setTab] = useState("Guide");
+  const [traceMode, setMode] = useState("updates");
+  const [visualType, setVisualType] = useState(problem.visualType);
+  const [visualRoles, setVisualRoles] = useState({});
+  const [breaks, setBreaks] = useState([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const generation = useRef(0);
+  const { mode, cases, active, compareArg, functionName, unordered } = draft;
+  const code = draft[mode];
+  const trace = results[active];
+  const running = runIndex !== null;
+  const rawFrames = trace?.frames || EMPTY_FRAMES;
+  const frames = useMemo(() => annotateFrames(rawFrames), [rawFrames]);
+  const visible = useMemo(() => filterFrames(frames, traceMode, breaks), [frames, traceMode, breaks]);
+  const playback = useTracePlayback(visible, breaks);
+  const frame = visible[playback.step];
+
+  useEffect(() => {
+    setSaved(save(problem.id, draft));
+  }, [problem, draft]);
+  useEffect(() => () => {
+    generation.current++;
+    cancelPendingRun();
+  }, []);
+
+  function patch(values) {
+    setDraft(prev => ({ ...prev, ...values }));
+  }
+  function stop() {
+    generation.current++;
+    stopRunner();
+    setRunIndex(null);
+  }
+  function resetTrace() {
+    if (running) stop();
+    setResults([]);
+    playback.seekRaw(0);
+  }
+  function setCode(next) {
+    resetTrace();
+    if (code.split("\n").length !== next.split("\n").length) setBreaks([]);
+    patch({ [mode]: next });
+  }
+  function switchMode() {
+    resetTrace();
+    setBreaks([]);
+    patch({ mode: mode === "practice" ? "example" : "practice" });
+  }
+  function restore() {
+    if (!window.confirm("Restore the current code and all test cases? Your notes and other editor mode will stay saved.")) return;
+    resetTrace();
+    setBreaks([]);
+    patch({ [mode]: mode === "example" ? problem.code : problem.starter, active: 0,
+      cases: problem.cases, compareArg: problem.compareArg || "", unordered: !!problem.unordered, functionName: "" });
+  }
+  function editCase(fields) {
+    if (running) stop();
+    playback.seekRaw(0);
+    setResults(prev => prev.map((result, i) => i === active ? null : result));
+    patch({ cases: cases.map((item, i) => i === active ? { ...item, ...fields } : item) });
+  }
+  function selectCase(index) {
+    playback.seekRaw(0);
+    patch({ active: index });
+    if (results[index]) setTab("Trace");
+  }
+  function addCase() {
+    if (cases.length >= MAX_CASES) return;
+    playback.seekRaw(0);
+    patch({ active: cases.length, cases: [...cases, {testcase: "", expectedOutput: ""}] });
+  }
+  function removeCase() {
+    if (cases.length < 2) return;
+    playback.seekRaw(0);
+    const remaining = cases.filter((_, i) => i !== active);
+    setResults(prev => prev.filter((_, i) => i !== active));
+    patch({ cases: remaining, active: Math.min(active, remaining.length - 1) });
+  }
+  function toggleBreak(line) {
+    playback.setIsPlaying(false);
+    setBreaks(prev => prev.includes(line) ? prev.filter(n => n !== line) : [...prev, line]);
+  }
+  function jump(index) {
+    setMode("raw");
+    playback.seekRaw(index);
+    setTab("Trace");
+  }
+  async function run(all = false) {
+    if (running) return;
+    const id = ++generation.current;
+    const indices = all ? cases.map((_, i) => i) : [active];
+    const next = cases.map((_, i) => indices.includes(i) ? null : results[i]);
+    setResults([...next]);
+    setTab("Trace");
+    playback.seekRaw(0);
+    for (const i of indices) {
+      setRunIndex(i);
+      let response;
+      try {
+        response = await runTraceInBrowser({ code, functionName, compareArg, unordered, ...cases[i] });
+      } catch (error) {
+        response = {ok: false, error: error.message};
+      }
+      if (generation.current !== id) return;
+      next[i] = response;
+      setResults([...next]);
+    }
+    setRunIndex(null);
+    const failed = indices.find(i => !next[i].ok || next[i].matches === false);
+    patch({ active: failed ?? active });
+    playback.seekRaw(0);
+  }
+
+  useEffect(() => {
+    function keyDown(event) {
+      if (document.querySelector("dialog[open]")) return;
+      if (event.key === "Escape" && running) return stop();
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) run(event.shiftKey);
+        return;
+      }
+      if (editableTarget(event.target) || tab !== "Trace" || !frame) return;
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        playback.setStep(playback.step + (event.key === "ArrowRight" ? 1 : -1));
+      }
+    }
+    window.addEventListener("keydown", keyDown);
+    return () => window.removeEventListener("keydown", keyDown);
+  });
+
+  return <main className="app-shell">
+    <header className="topbar">
+      <div className="brand"><span className="brand-mark">C</span><strong>LeetCode Visualizer</strong></div>
+      <button className="problem-switch" title="Browse 20 problems or paste your own solution" onClick={library} aria-label="Open problem library">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 4h7v7H3zm11 0h7v7h-7zM3 15h7v6H3zm11 0h7v6h-7z"/></svg>
+        <span>{problem.title}</span><b>⌄</b>
+      </button>
+      <div className="actions">
+        {running ? <button className="secondary-button stop" onClick={stop}>■ Stop run</button> :
+          <><button className="secondary-button" onClick={() => run()} title="Ctrl / ⌘ + Enter"><RunIcon />Run case</button>
+            <button className="primary-button" onClick={() => run(true)} title="Ctrl / ⌘ + Shift + Enter">Run all ({cases.length})</button></>}
+      </div>
+      <button className="secondary-button theme-toggle" onClick={toggleTheme} title="Switch theme">{theme === "dark" ? "Light" : "Dark"}</button>
+      <a className="github-button" href="https://github.com/krishna-dhulipalla/leetcode-visualizer"
+        target="_blank" rel="noreferrer" aria-label="Star this project on GitHub">
+        <GitHubIcon /><span>Star</span>
+      </a>
+    </header>
+    <div className="workspace">
+      <div className="left-column">
+        <CodeEditor code={code} setCode={setCode} currentLine={tab === "Trace" ? frame?.displayLine : null}
+          errorLine={trace?.errorLine} breaks={breaks} toggleBreak={toggleBreak}>
+          <div className="editor-tabs row">
+            <div className="segmented">
+              {problem.starter ? ["example", "practice"].map(key => (
+                <button aria-pressed={key === mode} key={key} onClick={() => {if (key !== mode) switchMode();}}>
+                  {key === "example" ? "Example" : "Practice"}
+                </button>)) : <span>solution.py</span>}
+            </div>
+            <span className="muted">{saved ? "Python · Saved locally" : "Storage unavailable"}</span>
+            <button className="subtle restore" onClick={restore} title="Restore code and test cases"><ResetIcon />Restore</button>
+          </div>
+        </CodeEditor>
+        <Cases draft={draft} results={results} editCase={editCase} addCase={addCase} removeCase={removeCase}
+          selectCase={selectCase} running={running} runIndex={runIndex}
+          settings={<div className="settings">
+            <button className="link" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}>
+              {settingsOpen ? "▾" : "▸"} Run settings
+            </button>
+            {!settingsOpen && <small>{functionName || "Auto entry"} · {compareArg ? "Check " + compareArg : "Check return value"}{unordered && " · Any order"}</small>}
+            {settingsOpen && <label className="order-switch"><input type="checkbox" checked={unordered}
+              onChange={e => { resetTrace(); patch({unordered:e.target.checked}); }} /> Ignore outer list order</label>}
+            {settingsOpen && <div className="test-fields">
+              <label>Entry point<input value={functionName} placeholder="Auto" onChange={e => {resetTrace(); patch({functionName: e.target.value});}} /></label>
+              <label>Check parameter<input placeholder="Return value" value={compareArg} onChange={e => {resetTrace(); patch({compareArg: e.target.value});}} /></label>
+            </div>}
+          </div>} />
+      </div>
+      <section className="panel right-column">
+        <div className="workspace-tabs">
+          {["Guide", "Trace", "Events", "Console"].map(name =>
+            <button key={name} aria-pressed={tab === name} onClick={() => {playback.setIsPlaying(false); setTab(name);}}>
+              {name}{name === "Console" && trace?.stdout ? " •" : ""}
+            </button>)}
+          <span>{frames.length ? frames.length + " events" : ""}</span>
+          {!running && results.some(Boolean) && <button className="subtle clear" onClick={resetTrace}>Clear traces</button>}
+        </div>
+        <Result trace={trace} current={cases[active]} compareArg={compareArg} runIndex={runIndex} total={cases.length} results={results} />
+        {tab === "Guide" ? <Guide problem={problem} notes={draft.notes} setNotes={notes => patch({notes})}
+          reviewed={reviewed} toggleReviewed={toggleReviewed} mode={mode} switchMode={switchMode} /> :
+          tab === "Console" ? <pre className="console">{trace?.stdout || "Use print() to inspect values here."}</pre> :
+          tab === "Events" ? <Log frames={frames} selected={frame?.rawIndex} jump={jump} /> :
+          !frame ? <div className="empty-run">
+            {running ? "Preparing the Python trace…" : trace?.error ? "Fix the error above and run the case again." : "Run a case to see each step."}
+          </div> : <>
+            <Playback frames={visible} rawCount={frames.length} playback={playback} traceMode={traceMode}
+              setTraceMode={mode => {playback.seekRaw(frame.rawIndex); setMode(mode);}} />
+            <div className="trace-body">
+              <Inspector key={active} frame={frame} frames={frames} jump={jump} />
+              <Visualization frame={frame} previousFrame={frame.previous} controlFlow={trace.controlFlow}
+                traceArgs={trace.args} visualType={visualType} setVisualType={setVisualType} visualRoles={visualRoles}
+                setVisualRoles={setVisualRoles} />
+            </div>
+          </>}
+      </section>
+    </div>
+  </main>;
+}
+
+const catalog = [custom, ...problems];
+
+export default function App() {
+  const [current, setCurrent] = useState(() => catalog.find(p => p.id === read("current", "two-sum-ii")) || problems[1]);
+  const [library, setLibrary] = useState(false);
+  const [completed, setCompleted] = useState(() => {
+    const ids = read("reviewed", []);
+    return problems.filter(p => Array.isArray(ids) && ids.includes(p.id)).map(p => p.id);
+  });
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem("leetcode-visualizer-theme") === "light" ? "light" : "dark"; }
+    catch { return "dark"; }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("leetcode-visualizer-theme", theme); } catch { /* session only */ }
+  }, [theme]);
+  const reviewed = completed.includes(current.id);
+  return <>
+    <Workspace key={current.id} problem={current} theme={theme} toggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+      library={() => setLibrary(true)} reviewed={reviewed} toggleReviewed={() => {
+        const next = reviewed ? completed.filter(id => id !== current.id) : [...completed, current.id];
+        setCompleted(next);
+        save("reviewed", next);
+      }} />
+    {library && <Library current={current.id} completed={completed} close={() => setLibrary(false)}
+      choose={problem => {
+        setCurrent(problem);
+        save("current", problem.id);
+        setLibrary(false);
+      }} />}
+  </>;
+}
