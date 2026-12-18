@@ -3,3 +3,7 @@ dist/
 *.log
 qa-*.png
 __pycache__/
+
+/public/pyodide-*/
+/test-results/
+/playwright-report/
