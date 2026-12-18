@@ -1382,8 +1382,8 @@ details[open] summary { margin-bottom: 8px; }
 .shared-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--amber-soft); font-size: 12px; padding: 9px 16px; }
 .shared-banner a { white-space: nowrap; }
 .share-dialog p, .share-dialog small { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
-.share-option { display: flex; gap: 8px; align-items: center; font-size: 14px; }
-.share-option input { accent-color: var(--primary); }
+.share-option { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.share-option input[type="checkbox"] { flex: 0 0 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent-2); }
 .share-dialog input[readonly] { width: 100%; }
 .share-dialog [aria-live] { color: var(--accent-2); font-size: 13px; }
 @media (max-width: 420px) {

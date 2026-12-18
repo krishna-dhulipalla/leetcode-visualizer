@@ -85,7 +85,7 @@ test("sharing a trace replays its built-in case without replacing recipient draf
 });
 
 test("sharing edits requires opt-in, preserves Unicode and never executes a snippet on open", async ({page}) => {
-  await page.setViewportSize({width: 390, height: 844});
+  await page.setViewportSize({width: 320, height: 844});
   await page.goto("/problems/two-sum/");
   await page.getByLabel("My notes").fill("PRIVATE-NOTES");
   const code = 'def f(s):\n    print("manual only")\n    return s';
@@ -95,7 +95,9 @@ test("sharing edits requires opt-in, preserves Unicode and never executes a snip
   await button(page, "Share").click();
   const field = page.getByLabel("Visualization link");
   expect(await field.inputValue()).toMatch(/#example=1$/);
-  await page.getByLabel("Include my Python code").check();
+  const include = page.getByLabel("Include my Python code");
+  await expect(include).toBeVisible();
+  await include.check();
   const link = await field.inputValue();
   expect(link).not.toContain("PRIVATE-NOTES");
   const friend = await page.context().newPage();
@@ -105,7 +107,7 @@ test("sharing edits requires opt-in, preserves Unicode and never executes a snip
   await expect(friend.getByLabel("Python solution code")).toHaveValue(code);
   await expect(friend.getByLabel("Testcase input")).toHaveValue('"π + #&"');
   await expect(friend.getByRole("status")).toContainText("Run this case");
-  expect(await friend.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await friend.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   friend.once("dialog", dialog => dialog.accept());
   await button(friend, "Run case").click();
   await expect(friend.getByRole("status")).toContainText("Pass");
