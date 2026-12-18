@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { problems, custom } from "./problems.js";
+import { problems } from "./problems.js";
+import { problemPath } from "./problemPaths.js";
 
-export function Library({ current, choose, completed, close }) {
+export function Library({ current, completed, close }) {
   const dialog = useRef(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
@@ -32,14 +33,14 @@ export function Library({ current, choose, completed, close }) {
         </div>
         <div className="row">
           <small>{completed.length} of {problems.length} reviewed</small>
-          <button className="link" onClick={() => choose(custom)}>+ My own solution</button>
+          <a className="link" href="./#scratchpad" onClick={close}>+ My own solution</a>
         </div>
         <div className="catalog">
           {matches.length ? matches.map(p => (
-            <button key={p.id} className={current === p.id ? "current" : ""} onClick={() => choose(p)}>
+            <a key={p.id} href={problemPath(p)} className={current === p.id ? "current" : ""} onClick={close}>
               <span>{completed.includes(p.id) ? "✓ " : ""}{p.title}<small>{p.topic}</small></span>
               <span className={p.difficulty}>{p.difficulty}</span>
-            </button>
+            </a>
           )) : <p>No matches. Try a different topic or filter.</p>}
         </div>
       </div>
@@ -96,7 +97,7 @@ function RunOptions() {
   );
 }
 
-export function Guide({ problem, notes, setNotes, reviewed, toggleReviewed, mode, switchMode }) {
+export function Guide({ problem, shared, notes, setNotes, reviewed, toggleReviewed, mode, switchMode }) {
   const own = problem.id === "custom";
   return (
     <article className="guide">
@@ -129,11 +130,18 @@ export function Guide({ problem, notes, setNotes, reviewed, toggleReviewed, mode
         </button>
       </>}
       <RunOptions />
-      <label className="notes">
+      {!shared && <label className="notes">
         <span className="eyebrow">My notes</span>
         <textarea rows={3} placeholder="What did you learn? Which edge case surprised you?"
           value={notes} onChange={e => setNotes(e.target.value)} />
-      </label>
+      </label>}
+      <nav className="problem-directory" aria-label="Problem directory">
+        <h2>Explore Python visualizations</h2>
+        <p>Run all {problems.length} problems for free in your browser.</p>
+        <ul>{problems.map(item => (
+          <li key={item.id}><a href={problemPath(item)}>{item.title}</a></li>
+        ))}</ul>
+      </nav>
     </article>
   );
 }

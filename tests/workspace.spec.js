@@ -7,7 +7,7 @@ const editor = page => page.getByLabel("Python solution code");
 async function choose(page, name) {
   await button(page, "Open problem library").click();
   await page.getByLabel("Search problems").fill(name);
-  await page.locator(".catalog button").first().click();
+  await page.locator(".catalog a").first().click();
 }
 
 test.beforeEach(async ({page}) => {

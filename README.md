@@ -2,6 +2,12 @@
 
 Practice Python problems and watch your code execute in the browser. The library includes 20 problems, each with a starter, an editable example, three test cases, a hint and complexity notes.
 
+[Open the free visualizer](https://krishna-dhulipalla.github.io/leetcode-visualizer/) or jump into a lesson.
+
+- [Two Sum Python Visualizer](https://krishna-dhulipalla.github.io/leetcode-visualizer/problems/two-sum/)
+- [Binary Search Step by Step](https://krishna-dhulipalla.github.io/leetcode-visualizer/problems/binary-search/)
+- [Linked List Cycle Animation](https://krishna-dhulipalla.github.io/leetcode-visualizer/problems/linked-list-cycle/)
+
 ![Two Sum II traced with a watch on the right pointer](assets/hero.png)
 
 ## Try a problem
@@ -13,6 +19,12 @@ Practice Python problems and watch your code execute in the browser. The library
 5. In **Guide**, record your own explanation and mark the problem reviewed when you feel confident.
 
 The app saves drafts, cases, settings, notes, theme and review status to this browser's local storage. Clearing site data removes them. Traces live in memory. **Clear traces** keeps your work. **Restore** replaces the active editor draft, test cases and run settings after confirmation.
+
+## Share a visualization
+
+Run a built-in example, pause at a step and choose **Share** → **Copy link**. Opening the link replays the example at that step. You can also share an example before running it.
+
+For edits or the scratchpad, select **Include my Python code and current test case** to share your version. Anyone with the link can read the code, input, expected output and run settings. Remove private information first. Notes and other cases stay local. The link opens a temporary copy and asks before running shared code. Choose **Open my draft** to return to your saved work.
 
 ## Inputs and checking
 
@@ -71,6 +83,8 @@ npm run test:browser
 ```
 
 The Vite build copies the pinned runtime into the static site in `dist/`. For GitHub Pages, choose **GitHub Actions** as the deployment source. The Pages workflow publishes pushes to `main` or `master`. Pull requests run checks without publishing.
+
+The build also generates a static HTML page for each problem and a [sitemap](https://krishna-dhulipalla.github.io/leetcode-visualizer/sitemap.xml). Add titles and descriptions for new problems in `scripts/pages.js`. If you host a fork, update the public site URL there and in `tests/pages.spec.js`. Shared examples use URL fragments and stay out of the sitemap.
 
 ## Limits
 

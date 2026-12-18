@@ -1284,8 +1284,8 @@ details[open] summary { margin-bottom: 8px; }
 .library h2 { font-size: 19px; margin: 0; }
 .library input { flex: 1; }
 .catalog { display: grid; overflow: auto; max-height: 52vh; }
-.catalog button { display: flex; align-items: center; justify-content: space-between; text-align: left; background: none; border: none; border-top: 1px solid var(--line); padding: 11px; font-weight: 650; }
-.catalog button:hover, .catalog .current { background: var(--accent-soft); }
+.catalog a { display: flex; align-items: center; justify-content: space-between; text-align: left; background: none; border: none; border-top: 1px solid var(--line); padding: 11px; font-weight: 650; }
+.catalog a:hover, .catalog .current { background: var(--accent-soft); }
 .catalog small { display: block; margin-top: 4px; }
 .playback { gap: 7px; padding: 10px 16px; }
 .trace-body { background: var(--panel-2); }
@@ -1363,4 +1363,30 @@ details[open] summary { margin-bottom: 8px; }
 @media (max-width: 610px) {
   .workspace-tabs { overflow-x: auto; }
   .workspace-tabs button { padding-inline: 7px; white-space: nowrap; }
+}
+
+/* The build also ships readable lessons for visitors without JavaScript. */
+.static-lesson { height: 100dvh; overflow: auto; padding: 24px max(20px, calc(50vw - 420px)); line-height: 1.65; }
+.static-lesson pre { overflow: auto; padding: 14px; background: var(--panel); border-radius: 8px; }
+.static-lesson a, .problem-directory a, .shared-banner a { color: var(--accent-2); text-underline-offset: 3px; }
+.brand, .catalog a { color: inherit; text-decoration: none; }
+.catalog a { font-size: 13px; }
+.library a.link { text-decoration: none; }
+.problem-directory { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.problem-directory h2 { font-size: 16px; margin: 0; }
+.problem-directory p { color: var(--muted); font-size: 13px; }
+.problem-directory ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; padding: 0; }
+.problem-directory a { font-size: 13px; text-decoration: none; }
+.problem-directory a:hover { text-decoration: underline; }
+.share-trigger svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.shared-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--amber-soft); font-size: 12px; padding: 9px 16px; }
+.shared-banner a { white-space: nowrap; }
+.share-dialog p, .share-dialog small { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.share-option { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.share-option input[type="checkbox"] { flex: 0 0 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent-2); }
+.share-dialog input[readonly] { width: 100%; }
+.share-dialog [aria-live] { color: var(--accent-2); font-size: 13px; }
+@media (max-width: 420px) {
+  .actions button { padding-inline: 6px; gap: 3px; font-size: 12px; }
+  .actions svg { width: 15px; }
 }

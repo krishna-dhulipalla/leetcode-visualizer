@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { defineConfig } from "vite";
+import { lessonPages } from "./scripts/pages.js";
 import react from "@vitejs/plugin-react";
 
 const require = createRequire(import.meta.url);
@@ -15,5 +16,5 @@ for (const file of ["pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm", "python
 export default defineConfig({
   base: "./",
   define: { __PYODIDE_DIR__: JSON.stringify(directory) },
-  plugins: [react()]
+  plugins: [react(), lessonPages()]
 });
